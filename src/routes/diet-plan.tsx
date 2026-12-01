@@ -10,6 +10,70 @@ import { Utensils, CalendarDays, FileText, Download, Eye, FileDown, ShoppingCart
 const PRIMARY_BUCKET = "diet-plan-pdfs";
 const FALLBACK_BUCKET = "diet-pdfs";
 
+// Pivots dayGroups (one table per day, meal periods as rows) into a single
+// table with meal periods as columns and one row per individual calendar
+// date — matches the layout used by the PMS-generated PDFs, so a plan looks
+// the same regardless of whether it was downloaded from the PWA or PMS.
+// Alternative/notes text is merged into the same cell as the food plan.
+function escapeForGrid(s: string): string {
+  return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function buildMealTimeGridHtml(dayGroups: any[]): string {
+  if (!dayGroups || dayGroups.length === 0) return "";
+
+  const columns = ((dayGroups[0]?.meals ?? []) as any[]).map((m: any) => ({
+    period: m.period || "",
+    time: m.time || "",
+  }));
+  if (columns.length === 0) return "";
+
+  const mergeCell = (m: any): string => {
+    const parts = [escapeForGrid(m.foodPlan || "")];
+    if (m.alternative) parts.push(`<em>Alt: ${escapeForGrid(m.alternative)}</em>`);
+    if (m.notes) parts.push(`<em>Note: ${escapeForGrid(m.notes)}</em>`);
+    return parts.filter(Boolean).join("<br/>");
+  };
+
+  type GridRow = { dateLabel: string; dayName: string; cells: string[] };
+  const rows: GridRow[] = [];
+
+  dayGroups.forEach((group: any) => {
+    const cells = ((group.meals ?? []) as any[]).map(mergeCell);
+    const dayNames = String(group.label || "").split(/\s*&\s*/).map((s) => s.trim()).filter(Boolean);
+    const dateStrs = String(group.dates || "").split(/\s*&\s*/).map((s) => s.trim()).filter(Boolean);
+
+    if (dateStrs.length > 0 && dateStrs.length === dayNames.length) {
+      dateStrs.forEach((dateStr, i) => {
+        rows.push({ dateLabel: dateStr, dayName: dayNames[i] ?? "", cells });
+      });
+    } else {
+      rows.push({ dateLabel: group.dates || "", dayName: group.label || "", cells });
+    }
+  });
+
+  return `
+    <table>
+      <thead>
+        <tr>
+          <th>Date - Day</th>
+          ${columns.map((c) => `<th>${escapeForGrid(c.period)}${c.time ? ` - ${escapeForGrid(c.time)}` : ""}</th>`).join("")}
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map((row) => `
+          <tr>
+            <td>
+              <strong>${escapeForGrid(row.dateLabel)}</strong>
+              ${row.dayName ? `<br/><span style="font-size:9px;color:#666;text-transform:uppercase;">${escapeForGrid(row.dayName)}</span>` : ""}
+            </td>
+            ${row.cells.map((cell) => `<td style="white-space:pre-wrap;">${cell}</td>`).join("")}
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>`;
+}
+
 function openPlanAsPdf(
   plan: DietPlan,
   clientProfile: Client | null,
@@ -17,11 +81,6 @@ function openPlanAsPdf(
 ): void {
   const ai = plan.ai_plan_data as Record<string, unknown> | null;
   const clientName = clientProfile?.name ?? "Client";
-  const healthConditions: string[] = Array.isArray(clientProfile?.health_conditions)
-    ? (clientProfile.health_conditions as string[])
-    : clientProfile?.health_conditions
-    ? [clientProfile.health_conditions]
-    : [];
 
   let body = "";
 
@@ -32,10 +91,8 @@ function openPlanAsPdf(
 
     body = `
       <div class="header">
-        <h1>${ai.planName ?? plan.plan_name ?? "Diet Plan"}</h1>
-        <p>Personalized plan for ${clientName}
-          ${plan.week_number ? `<span class="badge">Week ${plan.week_number}</span>` : ""}
-        </p>
+        <h1>Diet Plan for ${clientName}</h1>
+        <p>Personalized plan for ${clientName}</p>
       </div>
 
       <div class="card">
@@ -46,7 +103,6 @@ function openPlanAsPdf(
           ${clientProfile?.height ? `<div><b>Height:</b> ${clientProfile.height} cm</div>` : ""}
           ${clientProfile?.weight ? `<div><b>Weight:</b> ${clientProfile.weight} kg</div>` : ""}
         </div>
-        ${healthConditions.length > 0 ? `<p style="margin-top:8px"><b>Health Conditions:</b> ${healthConditions.map(c => `<span class="badge-blue">${c}</span>`).join(" ")}</p>` : ""}
       </div>
 
       ${ai.introMessage ? `<div class="intro"><p>${String(ai.introMessage).replace(/\n/g, "<br/>")}</p></div>` : ""}
@@ -57,24 +113,7 @@ function openPlanAsPdf(
         <ul>${affirmations.map(a => `<li>${a}</li>`).join("")}</ul>
       </div>` : ""}
 
-      ${dayGroups.map((g: any) => `
-        <h3 class="section">${g.label ?? ""}${g.dates ? ` <span style="font-weight:normal;font-size:12px;color:#666">(${g.dates})</span>` : ""}</h3>
-        <table>
-          <thead><tr><th>Period</th><th>Time</th><th>Food Plan</th><th>Alternative</th><th>Notes</th></tr></thead>
-          <tbody>
-            ${((g.meals ?? []) as any[]).map(m => `
-              <tr>
-                <td>${m.period ?? "-"}</td>
-                <td>${m.time ?? "-"}</td>
-                <td>${m.foodPlan ?? "-"}</td>
-                <td>${m.alternative ?? "-"}</td>
-                <td>${m.notes ?? "-"}</td>
-              </tr>`).join("")}
-          </tbody>
-        </table>
-      `).join("")}
-
-      ${ai.servingSize ? `<div class="card"><b>Serving Size:</b> ${ai.servingSize}</div>` : ""}
+      ${buildMealTimeGridHtml(dayGroups)}
 
       ${importantNotes.length > 0 ? `
       <div class="card yellow">
@@ -111,8 +150,7 @@ function openPlanAsPdf(
     // Fallback for non-AI plans: just show instructions
     body = `
       <div class="header">
-        <h1>${plan.plan_name ?? "Diet Plan"}</h1>
-        <p>For ${clientName}</p>
+        <h1>Diet Plan for ${clientName}</h1>
       </div>
       ${plan.instructions ? `<div class="intro"><p>${plan.instructions.replace(/\n/g, "<br/>")}</p></div>` : ""}
     `;
@@ -129,15 +167,12 @@ function openPlanAsPdf(
     .header{text-align:center;margin-bottom:20px;border-bottom:2px solid #00a896;padding-bottom:15px}
     .header h1{color:#00a896;font-size:20px;margin-bottom:5px}
     .header p{color:#64748b;font-size:12px}
-    .badge{background:#00a896;color:white;padding:2px 8px;border-radius:10px;font-size:10px;margin-left:6px}
-    .badge-blue{background:#e3f2fd;color:#1976d2;padding:2px 6px;border-radius:10px;font-size:9px;margin-right:4px}
     .card{background:#f0fdff;border:1px solid #b3e5e0;border-radius:8px;padding:14px;margin-bottom:16px}
     .card.green{background:#f0fdf4;border-color:#bbf7d0}
     .card.yellow{background:#fefce8;border-color:#fde047}
     .card h3,.card h4{color:#0d7477;font-size:13px;margin-bottom:8px}
     .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     .intro{background:#f0fdff;border-left:4px solid #00a896;padding:12px;margin-bottom:16px;border-radius:4px;font-style:italic}
-    .section{color:#00a896;font-size:14px;font-weight:bold;margin:20px 0 10px;border-bottom:1px solid #b3e5e0;padding-bottom:4px}
     table{width:100%;border-collapse:collapse;margin-bottom:16px;font-size:10px}
     th{background:#00a896;color:white;padding:7px;text-align:left}
     td{padding:7px;border-bottom:1px solid #e2e8f0;vertical-align:top}
