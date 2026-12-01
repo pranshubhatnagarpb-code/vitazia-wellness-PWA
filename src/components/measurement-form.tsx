@@ -96,8 +96,9 @@ export function MeasurementForm({ clientId, heightCm, onClose, onSaved }: Props)
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
-      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-background p-5 sm:rounded-2xl">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-foreground/30 backdrop-blur-sm animate-in fade-in sm:items-center">
+      <div className="safe-area-bottom max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-background p-5 shadow-2xl animate-in slide-in-from-bottom-8 sm:rounded-3xl">
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border sm:hidden" />
         <div className="mb-4 flex items-center justify-between">
           <h2 className="font-display text-lg font-bold text-foreground">
             Add Measurement
@@ -123,7 +124,7 @@ export function MeasurementForm({ clientId, heightCm, onClose, onSaved }: Props)
               max={today}
               required
               onChange={(e) => setDate(e.target.value)}
-              className="w-full rounded-xl border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="w-full rounded-2xl border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
             />
           </div>
 
@@ -141,7 +142,7 @@ export function MeasurementForm({ clientId, heightCm, onClose, onSaved }: Props)
                   value={values[f.key] ?? ""}
                   onChange={(e) => setVal(f.key, e.target.value)}
                   placeholder="—"
-                  className="w-full rounded-xl border bg-card px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  className="w-full rounded-2xl border bg-card px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
                 />
               </div>
             ))}
@@ -167,12 +168,12 @@ export function MeasurementForm({ clientId, heightCm, onClose, onSaved }: Props)
               onChange={(e) => setNotes(e.target.value)}
               maxLength={500}
               placeholder="How are you feeling?"
-              className="w-full rounded-xl border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="w-full rounded-2xl border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
             />
           </div>
 
           {error && (
-            <div className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <div className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {error}
             </div>
           )}
@@ -181,14 +182,14 @@ export function MeasurementForm({ clientId, heightCm, onClose, onSaved }: Props)
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 rounded-xl border bg-background px-4 py-3 text-sm font-medium text-foreground hover:bg-muted"
+              className="flex-1 rounded-full border bg-background px-4 py-3 text-sm font-medium text-foreground hover:bg-muted active:scale-95"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 hover:bg-primary/90 active:scale-95 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               {saving ? "Saving…" : "Save"}

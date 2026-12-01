@@ -5,16 +5,9 @@ import { supabase } from "@/lib/supabase";
 import type { ClientBloodReport } from "@/lib/types";
 import { PageShell } from "@/components/app-shell";
 import { EmptyState, LoadingSpinner } from "@/components/ui-cards";
+import { PageHero, HeroStat, HeroButton, SectionCard } from "@/components/app-ui";
+import { TrendAreaChart } from "@/components/trend-chart";
 import { FlaskConical, Plus, X, FileText, AlertCircle } from "lucide-react";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
 
 export const Route = createFileRoute("/blood-reports")({
   component: BloodReportsPage,
@@ -96,151 +89,127 @@ function BloodReportsPage() {
 
   if (authLoading || !isAuthenticated) return <LoadingSpinner />;
 
+  const latestReport = reports.length > 0 ? reports[reports.length - 1] : null;
+
   return (
     <PageShell title="Blood Reports">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          Log your blood test results and track key markers over time.
-        </p>
-        {clientProfile && (
-          <button
-            type="button"
-            onClick={() => setShowForm(true)}
-            className="flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
-          >
-            <Plus className="h-4 w-4" />
-            Add
-          </button>
-        )}
-      </div>
-
-      <div className="mb-5 flex items-start gap-2 rounded-xl border bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-        <p>
-          PDF upload and auto-extraction will be enabled once the backend storage
-          fields are added. For now you can log key values manually.
-        </p>
-      </div>
-
-      {loading ? (
-        <LoadingSpinner />
-      ) : reports.length === 0 ? (
-        <EmptyState
-          icon={<FlaskConical className="h-10 w-10" />}
-          title="No blood reports yet"
-          description='Tap "Add" to log a blood test, or your nutritionist will add one for you.'
-        />
-      ) : (
-        <div className="space-y-6">
-          {trends.length > 0 && (
-            <div className="space-y-4">
-              <h3 className="font-display text-sm font-semibold text-foreground">Trends</h3>
-              {trends.map((t) => (
-                <div key={t.key} className="rounded-2xl border bg-card p-4">
-                  <div className="mb-3 flex items-center gap-2">
-                    <FlaskConical className="h-4 w-4 text-muted-foreground" />
-                    <h4 className="text-sm font-semibold text-foreground">
-                      {t.label} ({t.unit})
-                    </h4>
-                  </div>
-                  <ResponsiveContainer width="100%" height={180}>
-                    <LineChart data={t.series}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                      <XAxis
-                        dataKey="date"
-                        tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-                        axisLine={false}
-                        tickLine={false}
-                        domain={["auto", "auto"]}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          background: "var(--card)",
-                          border: "1px solid var(--border)",
-                          borderRadius: "0.75rem",
-                          fontSize: 12,
-                        }}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="value"
-                        stroke="var(--primary)"
-                        strokeWidth={2.5}
-                        dot={{ fill: "var(--primary)", r: 3 }}
-                        activeDot={{ r: 5 }}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              ))}
+      <div className="space-y-5">
+        <PageHero
+          eyebrow="Lab Markers"
+          title="Blood Reports"
+          subtitle="Track key markers from your lab tests over time"
+        >
+          <div className="grid grid-cols-3 gap-2">
+            <HeroStat label="Reports" value={reports.length} />
+            <HeroStat label="Tracked" value={trends.length} />
+            <HeroStat
+              label="Latest"
+              value={
+                latestReport?.report_date
+                  ? new Date(latestReport.report_date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+                  : "—"
+              }
+            />
+          </div>
+          {clientProfile && (
+            <div className="mt-3">
+              <HeroButton onClick={() => setShowForm(true)}>
+                <Plus className="h-3.5 w-3.5" /> Add Report
+              </HeroButton>
             </div>
           )}
+        </PageHero>
 
-          <div>
-            <h3 className="mb-3 font-display text-sm font-semibold text-foreground">
-              Report History
-            </h3>
-            <div className="space-y-2">
-              {[...reports].reverse().map((r) => {
-                const filled = TRACKED_KEYS.map((t) => ({
-                  ...t,
-                  value: getNumeric(r.extracted_data, t.key),
-                })).filter((x) => x.value !== null);
-                return (
-                  <div key={r.id} className="rounded-2xl border bg-card p-4">
-                    <div className="mb-2 flex items-center gap-2">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
-                        <FileText className="h-4 w-4 text-primary" />
+        <div className="flex items-start gap-2 rounded-2xl border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <p>
+            PDF upload and auto-extraction will be enabled once the backend storage
+            fields are added. For now you can log key values manually.
+          </p>
+        </div>
+
+        {loading ? (
+          <LoadingSpinner />
+        ) : reports.length === 0 ? (
+          <EmptyState
+            icon={<FlaskConical className="h-10 w-10" />}
+            title="No blood reports yet"
+            description='Tap "Add Report" above to log a blood test, or your nutritionist will add one for you.'
+          />
+        ) : (
+          <div className="space-y-5">
+            {trends.length > 0 && (
+              <div className="space-y-4">
+                <h3 className="font-display text-sm font-semibold text-foreground">Trends</h3>
+                {trends.map((t) => (
+                  <SectionCard key={t.key} icon={<FlaskConical className="h-4.5 w-4.5" />} title={`${t.label} (${t.unit})`}>
+                    <TrendAreaChart data={t.series} gradientId={`blood-${t.key}`} />
+                  </SectionCard>
+                ))}
+              </div>
+            )}
+
+            <div>
+              <h3 className="mb-3 font-display text-sm font-semibold text-foreground">
+                Report History
+              </h3>
+              <div className="space-y-2">
+                {[...reports].reverse().map((r) => {
+                  const filled = TRACKED_KEYS.map((t) => ({
+                    ...t,
+                    value: getNumeric(r.extracted_data, t.key),
+                  })).filter((x) => x.value !== null);
+                  return (
+                    <div key={r.id} className="rounded-2xl border bg-card p-4">
+                      <div className="mb-2 flex items-center gap-2">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
+                          <FileText className="h-4 w-4 text-primary" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-foreground">
+                            {r.report_date
+                              ? new Date(r.report_date).toLocaleDateString("en-IN", {
+                                  day: "numeric",
+                                  month: "long",
+                                  year: "numeric",
+                                })
+                              : "Undated report"}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Logged {new Date(r.created_at).toLocaleDateString("en-IN")}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">
-                          {r.report_date
-                            ? new Date(r.report_date).toLocaleDateString("en-IN", {
-                                day: "numeric",
-                                month: "long",
-                                year: "numeric",
-                              })
-                            : "Undated report"}
+                      {filled.length > 0 && (
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">
+                          {filled.map((m) => (
+                            <div key={m.key}>
+                              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                                {m.label}
+                              </p>
+                              <p className="text-sm font-semibold text-foreground">
+                                {m.value}
+                                <span className="ml-0.5 text-xs font-normal text-muted-foreground">
+                                  {m.unit}
+                                </span>
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {r.notes && (
+                        <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+                          {r.notes}
                         </p>
-                        <p className="text-[11px] text-muted-foreground">
-                          Logged {new Date(r.created_at).toLocaleDateString("en-IN")}
-                        </p>
-                      </div>
+                      )}
                     </div>
-                    {filled.length > 0 && (
-                      <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">
-                        {filled.map((m) => (
-                          <div key={m.key}>
-                            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                              {m.label}
-                            </p>
-                            <p className="text-sm font-semibold text-foreground">
-                              {m.value}
-                              <span className="ml-0.5 text-xs font-normal text-muted-foreground">
-                                {m.unit}
-                              </span>
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {r.notes && (
-                      <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
-                        {r.notes}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {showForm && clientProfile && (
         <BloodReportForm
@@ -311,8 +280,9 @@ function BloodReportForm({ clientId, onClose, onSaved }: FormProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
-      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-background p-5 sm:rounded-2xl">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-foreground/30 backdrop-blur-sm animate-in fade-in sm:items-center">
+      <div className="safe-area-bottom max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-background p-5 shadow-2xl animate-in slide-in-from-bottom-8 sm:rounded-3xl">
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border sm:hidden" />
         <div className="mb-4 flex items-center justify-between">
           <h2 className="font-display text-lg font-bold text-foreground">
             Add Blood Report
@@ -338,7 +308,7 @@ function BloodReportForm({ clientId, onClose, onSaved }: FormProps) {
               max={today}
               required
               onChange={(e) => setDate(e.target.value)}
-              className="w-full rounded-xl border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="w-full rounded-2xl border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
             />
           </div>
 
@@ -356,7 +326,7 @@ function BloodReportForm({ clientId, onClose, onSaved }: FormProps) {
                   value={values[t.key] ?? ""}
                   onChange={(e) => setVal(t.key, e.target.value)}
                   placeholder="—"
-                  className="w-full rounded-xl border bg-card px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  className="w-full rounded-2xl border bg-card px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
                 />
               </div>
             ))}
@@ -372,12 +342,12 @@ function BloodReportForm({ clientId, onClose, onSaved }: FormProps) {
               onChange={(e) => setNotes(e.target.value)}
               maxLength={500}
               placeholder="Lab name, doctor, observations…"
-              className="w-full rounded-xl border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="w-full rounded-2xl border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
             />
           </div>
 
           {error && (
-            <div className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <div className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {error}
             </div>
           )}
@@ -386,14 +356,14 @@ function BloodReportForm({ clientId, onClose, onSaved }: FormProps) {
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 rounded-xl border bg-background px-4 py-3 text-sm font-medium text-foreground hover:bg-muted"
+              className="flex-1 rounded-full border bg-background px-4 py-3 text-sm font-medium text-foreground hover:bg-muted active:scale-95"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 hover:bg-primary/90 active:scale-95 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               {saving ? "Saving…" : "Save"}

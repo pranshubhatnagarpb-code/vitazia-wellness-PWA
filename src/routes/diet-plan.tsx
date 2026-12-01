@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import type { DietPlan, ClientDietPlanFile, Client } from "@/lib/types";
 import { PageShell } from "@/components/app-shell";
 import { EmptyState, LoadingSpinner } from "@/components/ui-cards";
+import { PageHero } from "@/components/app-ui";
 import { Utensils, CalendarDays, FileText, Download, Eye, FileDown, ShoppingCart, ExternalLink } from "lucide-react";
 
 const PRIMARY_BUCKET = "diet-plan-pdfs";
@@ -74,13 +75,123 @@ function buildMealTimeGridHtml(dayGroups: any[]): string {
     </table>`;
 }
 
-function openPlanAsPdf(
+function calcAge(dateOfBirth: string | null | undefined): number | null {
+  if (!dateOfBirth) return null;
+  const dob = new Date(dateOfBirth);
+  if (Number.isNaN(dob.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+  return age;
+}
+
+async function fetchLogoDataUrl(): Promise<string> {
+  try {
+    const res = await fetch("/vitazia-logo.jpg");
+    const blob = await res.blob();
+    return await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return "";
+  }
+}
+
+// Recipe matching — mirrors the PMS logic (dietPlanPdf.ts) so the same
+// meals resolve to the same recipes regardless of which app generated the
+// PDF. Pulled from meal_recipes (a shared, non-client-specific table).
+function normalizeMealName(s: string): string {
+  return (s || "").replace(/['"]/g, "").toLowerCase().replace(/[^a-z0-9\s]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function toWordSet(normalized: string): Set<string> {
+  return new Set(normalized.split(" ").filter((w) => w.length >= 2));
+}
+
+type RecipeRow = { Meal_name: string; Ingredients: string; Instructions: string; Remarks: string; Calories: number | null };
+
+async function fetchRecipesForAIPlan(ai: Record<string, unknown>): Promise<RecipeRow[]> {
+  const raw: string[] = [];
+  ((ai.dayGroups as any[]) ?? []).forEach((dg: any) => {
+    ((dg.meals ?? []) as any[]).forEach((m: any) => {
+      [m.foodPlan, m.alternative].forEach((text: string) => {
+        if (!text) return;
+        text.split(/\n|,|;|\/|\+|\bor\b|\band\b|\bwith\b/i).forEach((piece: string) => {
+          const cleaned = piece
+            .replace(/\(.*?\)/g, "")
+            .replace(/\d+\s*(g|ml|gm|kg|tsp|tbsp|cup|cups|pcs|piece|pieces|bowl|glass)\b/gi, "")
+            .trim();
+          if (cleaned.length >= 3) raw.push(cleaned);
+        });
+      });
+    });
+  });
+
+  const seen = new Set<string>();
+  const candidates: string[] = [];
+  raw.forEach((r) => {
+    const n = normalizeMealName(r);
+    if (n && !seen.has(n)) {
+      seen.add(n);
+      candidates.push(n);
+    }
+  });
+  if (candidates.length === 0) return [];
+
+  // Paginate because Supabase caps responses at 1000 rows per request
+  const allData: RecipeRow[] = [];
+  const batchSize = 1000;
+  let from = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from("meal_recipes" as any)
+      .select("Meal_name, Ingredients, Instructions, Remarks, Calories")
+      .range(from, from + batchSize - 1);
+    if (error || !data || data.length === 0) break;
+    allData.push(...(data as unknown as RecipeRow[]));
+    if (data.length < batchSize) break;
+    from += batchSize;
+  }
+  if (allData.length === 0) return [];
+
+  const matched = new Set<string>();
+  const out: RecipeRow[] = [];
+  candidates.forEach((candidate) => {
+    const candidateWords = toWordSet(candidate);
+    const match = allData.find((r) => {
+      const recipeWords = toWordSet(normalizeMealName(r.Meal_name));
+      if (recipeWords.size === 0) return false;
+      return [...recipeWords].every((w) => candidateWords.has(w)) || [...candidateWords].every((w) => recipeWords.has(w));
+    });
+    if (match && !matched.has(match.Meal_name)) {
+      matched.add(match.Meal_name);
+      out.push({
+        Meal_name: match.Meal_name,
+        Ingredients: match.Ingredients || "",
+        Instructions: match.Instructions || "",
+        Remarks: match.Remarks || "",
+        Calories: match.Calories ?? null,
+      });
+    }
+  });
+  return out;
+}
+
+async function openPlanAsPdf(
   plan: DietPlan,
   clientProfile: Client | null,
   affiliateProducts: { product_name: string; link: string }[] = [],
-): void {
+): Promise<void> {
   const ai = plan.ai_plan_data as Record<string, unknown> | null;
   const clientName = clientProfile?.name ?? "Client";
+  const age = calcAge(clientProfile?.date_of_birth);
+  const [logoDataUrl, recipes] = await Promise.all([
+    fetchLogoDataUrl(),
+    ai ? fetchRecipesForAIPlan(ai) : Promise.resolve<RecipeRow[]>([]),
+  ]);
 
   let body = "";
 
@@ -88,27 +199,40 @@ function openPlanAsPdf(
     const dayGroups = (ai.dayGroups as any[]) ?? [];
     const affirmations = (ai.affirmations as string[]) ?? [];
     const importantNotes = (ai.importantNotes as string[]) ?? [];
+    const escapePlain = (s: string) => (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const recipesHtml = recipes.length === 0 ? "" : `
+      <div style="page-break-before:always;margin-top:24px">
+        <h2 style="color:#5a7a32;font-size:18px;border-bottom:2px solid #5a7a32;padding-bottom:6px;margin-bottom:14px">Recipes for mentioned meals</h2>
+        ${recipes.map(r => `
+          <div style="margin-bottom:16px;page-break-inside:avoid">
+            <h3 style="color:#1a5fb4;font-size:13px;margin-bottom:6px">${escapePlain(r.Meal_name)}${r.Calories ? ` <span style="color:#5a7a32;font-weight:normal;font-size:11px">(${r.Calories} kcal)</span>` : ""}</h3>
+            ${r.Ingredients ? `<div style="font-size:11px;line-height:1.5;color:#333;margin-bottom:6px"><strong>Ingredients:</strong><br/><span style="white-space:pre-wrap">${escapePlain(r.Ingredients)}</span></div>` : ""}
+            <div style="font-size:11px;line-height:1.5;color:#333;margin-bottom:6px"><strong>Instructions:</strong><br/><span style="white-space:pre-wrap">${escapePlain(r.Instructions)}</span></div>
+            ${r.Remarks ? `<div style="font-size:11px;line-height:1.5;color:#555"><strong>Remarks:</strong><br/><span style="white-space:pre-wrap">${escapePlain(r.Remarks)}</span></div>` : ""}
+          </div>`).join("")}
+      </div>`;
 
     body = `
       <div class="header">
+        ${logoDataUrl ? `<img src="${logoDataUrl}" alt="Vitazia Wellness Logo"/>` : ""}
         <h1>Diet Plan for ${clientName}</h1>
         <p>Personalized plan for ${clientName}</p>
       </div>
 
-      <div class="card">
-        <h3>Client Details</h3>
-        <div class="grid2">
-          <div><b>Name:</b> ${clientName}</div>
-          <div><b>Goal:</b> ${clientProfile?.goal ?? "Not specified"}</div>
-          ${clientProfile?.height ? `<div><b>Height:</b> ${clientProfile.height} cm</div>` : ""}
-          ${clientProfile?.weight ? `<div><b>Weight:</b> ${clientProfile.weight} kg</div>` : ""}
+      <div class="client-details">
+        <h3>📋 Client Details</h3>
+        <div class="client-grid">
+          <div><span>Name:</span> ${clientName}</div>
+          ${age !== null ? `<div><span>Age:</span> ${age} years</div>` : ""}
+          ${clientProfile?.gender ? `<div><span>Gender:</span> ${clientProfile.gender}</div>` : ""}
+          ${clientProfile?.height ? `<div><span>Height:</span> ${clientProfile.height} cm</div>` : ""}
+          ${clientProfile?.weight ? `<div><span>Weight:</span> ${clientProfile.weight} kg</div>` : ""}
+          <div><span>Goal:</span> ${clientProfile?.goal ?? "Not specified"}</div>
         </div>
       </div>
 
-      ${ai.introMessage ? `<div class="intro"><p>${String(ai.introMessage).replace(/\n/g, "<br/>")}</p></div>` : ""}
-
       ${affirmations.length > 0 ? `
-      <div class="card green">
+      <div class="affirmations">
         <h3>Affirmations</h3>
         <ul>${affirmations.map(a => `<li>${a}</li>`).join("")}</ul>
       </div>` : ""}
@@ -116,13 +240,14 @@ function openPlanAsPdf(
       ${buildMealTimeGridHtml(dayGroups)}
 
       ${importantNotes.length > 0 ? `
-      <div class="card yellow">
-        <h4>Important Notes</h4>
+      <div class="notes-box">
+        <h4>⚠️ Important Notes</h4>
         <ul>${importantNotes.map(n => `<li>${n}</li>`).join("")}</ul>
       </div>` : ""}
 
-      ${ai.supplements ? `<div class="card"><h4>Recommended Supplements</h4><p>${ai.supplements}</p></div>` : ""}
-      ${ai.disclaimer ? `<p style="font-size:9px;color:#888;margin-top:20px">${ai.disclaimer}</p>` : ""}
+      ${ai.supplements ? `<div class="notes-box"><h4>💊 Recommended Supplements</h4><p>${ai.supplements}</p></div>` : ""}
+
+      ${recipesHtml}
 
       ${affiliateProducts.length > 0 ? `
       <div style="margin-top:24px;page-break-inside:avoid">
@@ -150,6 +275,7 @@ function openPlanAsPdf(
     // Fallback for non-AI plans: just show instructions
     body = `
       <div class="header">
+        ${logoDataUrl ? `<img src="${logoDataUrl}" alt="Vitazia Wellness Logo"/>` : ""}
         <h1>Diet Plan for ${clientName}</h1>
       </div>
       ${plan.instructions ? `<div class="intro"><p>${plan.instructions.replace(/\n/g, "<br/>")}</p></div>` : ""}
@@ -163,23 +289,28 @@ function openPlanAsPdf(
   <title>${plan.plan_name ?? "Diet Plan"}</title>
   <style>
     *{margin:0;padding:0;box-sizing:border-box}
-    body{font-family:'Segoe UI',sans-serif;padding:25px 35px;color:#334155;font-size:11px;line-height:1.5}
-    .header{text-align:center;margin-bottom:20px;border-bottom:2px solid #00a896;padding-bottom:15px}
-    .header h1{color:#00a896;font-size:20px;margin-bottom:5px}
-    .header p{color:#64748b;font-size:12px}
-    .card{background:#f0fdff;border:1px solid #b3e5e0;border-radius:8px;padding:14px;margin-bottom:16px}
-    .card.green{background:#f0fdf4;border-color:#bbf7d0}
-    .card.yellow{background:#fefce8;border-color:#fde047}
-    .card h3,.card h4{color:#0d7477;font-size:13px;margin-bottom:8px}
-    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-    .intro{background:#f0fdff;border-left:4px solid #00a896;padding:12px;margin-bottom:16px;border-radius:4px;font-style:italic}
-    table{width:100%;border-collapse:collapse;margin-bottom:16px;font-size:10px}
-    th{background:#00a896;color:white;padding:7px;text-align:left}
-    td{padding:7px;border-bottom:1px solid #e2e8f0;vertical-align:top}
-    tr:nth-child(even){background:#f8fafc}
+    body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;padding:25px 35px;color:#333;font-size:11px;line-height:1.4}
+    .header{text-align:center;margin-bottom:25px;border-bottom:2px solid #5a7a32;padding-bottom:15px}
+    .header img{width:80px;height:auto;margin-bottom:10px}
+    .header h1{color:#5a7a32;font-size:20px;margin-bottom:5px}
+    .header p{color:#666;font-size:12px}
+    .client-details{background:#f0f7ff;border:1px solid #b3d1ff;border-radius:8px;padding:15px;margin-bottom:20px}
+    .client-details h3{color:#1a5fb4;font-size:14px;margin-bottom:10px}
+    .client-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;font-size:10px}
+    .client-grid div{margin-bottom:5px}
+    .client-grid span{font-weight:bold;color:#555}
+    .intro{background:#f9f9f9;padding:15px;border-radius:8px;margin-bottom:20px;border-left:4px solid #5a7a32;font-style:italic}
+    .affirmations{background:#fef9e7;padding:15px;border-radius:8px;margin-bottom:20px;border-left:4px solid #f39c12}
+    .affirmations h3{color:#f39c12;font-size:14px;margin-bottom:10px}
+    table{width:100%;border-collapse:collapse;margin-bottom:20px;font-size:10px}
+    th{background:#5a7a32;color:white;padding:8px;text-align:left;font-weight:bold}
+    td{padding:8px;border-bottom:1px solid #ddd;vertical-align:top}
+    tr:nth-child(even){background:#f9f9f9}
+    .notes-box{background:#fff3cd;border:1px solid #ffeaa7;border-radius:5px;padding:15px;margin-bottom:20px}
+    .notes-box h4{color:#856404;font-size:12px;margin-bottom:10px}
     ul{margin-left:18px}
     li{margin-bottom:4px}
-    .footer{text-align:center;margin-top:25px;padding-top:12px;border-top:1px solid #e2e8f0;font-size:9px;color:#94a3b8}
+    .footer{text-align:center;margin-top:30px;padding-top:15px;border-top:1px solid #ddd;font-size:9px;color:#999}
     @media print{body{padding:15px}}
   </style>
 </head>
@@ -397,7 +528,7 @@ function DietPlanPage() {
       {loading ? (
         <LoadingSpinner />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Active plan summary */}
           {!activePlan ? (
             <EmptyState
@@ -406,57 +537,41 @@ function DietPlanPage() {
               description="Your nutritionist hasn't published a plan yet. Past plan PDFs (if any) are listed below."
             />
           ) : (
-            <div className="rounded-2xl border bg-card p-5">
-              <div className="mb-3 flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
-                  <Utensils className="h-5 w-5 text-primary" />
-                </div>
-                <div>
-                  <h2 className="font-display text-base font-bold text-foreground">
-                    {activePlan.plan_name ?? "Diet Plan"}
-                  </h2>
-                  <span className="inline-block rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success">
-                    {activePlan.status}
-                  </span>
-                </div>
-              </div>
-
-              {(activePlan.start_date || activePlan.end_date) && (
-                <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-                  <CalendarDays className="h-4 w-4" />
-                  <span>
+            <PageHero
+              eyebrow="Current Plan"
+              title={activePlan.plan_name ?? "Diet Plan"}
+              icon={<Utensils className="h-5 w-5" />}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-block rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium capitalize text-white ring-1 ring-white/20">
+                  {activePlan.status}
+                </span>
+                {(activePlan.start_date || activePlan.end_date) && (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-white/80">
+                    <CalendarDays className="h-3.5 w-3.5" />
                     {activePlan.start_date
-                      ? new Date(activePlan.start_date).toLocaleDateString("en-IN", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })
+                      ? new Date(activePlan.start_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
                       : "—"}
                     {" → "}
                     {activePlan.end_date
-                      ? new Date(activePlan.end_date).toLocaleDateString("en-IN", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })
+                      ? new Date(activePlan.end_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
                       : "Ongoing"}
                   </span>
-                </div>
-              )}
+                )}
+              </div>
 
               {activePlan.instructions && (
-                <div className="rounded-xl bg-muted/50 p-4">
-                  <div className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <div className="mt-3 rounded-2xl bg-white/10 p-4 ring-1 ring-white/15 backdrop-blur-sm">
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/70">
                     <FileText className="h-3.5 w-3.5" />
                     Instructions
                   </div>
-                  <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                  <div className="whitespace-pre-wrap text-sm leading-relaxed text-white/95">
                     {activePlan.instructions}
                   </div>
                 </div>
               )}
-
-            </div>
+            </PageHero>
           )}
 
           {/* All published plans — one card per plan with Download button */}
@@ -476,7 +591,7 @@ function DietPlanPage() {
                 {publishedPlans.map((plan) => {
                   const isCurrent = plan.id === activePlan?.id;
                   return (
-                    <li key={plan.id} className="rounded-2xl border bg-card p-4">
+                    <li key={plan.id} className="rounded-3xl border bg-card p-4 shadow-sm">
                       <div className="flex items-start gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
                           <FileText className="h-5 w-5 text-primary" />
@@ -544,7 +659,7 @@ function DietPlanPage() {
                                   key={`view-${f.key}`}
                                   onClick={() => openSignedUrl(f, "view")}
                                   disabled={busyKey === f.key}
-                                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                                  className="flex flex-1 items-center justify-center gap-1.5 rounded-full border bg-background px-3 py-2 text-xs font-medium text-foreground transition-transform hover:bg-muted active:scale-95 disabled:opacity-50"
                                 >
                                   <Eye className="h-4 w-4" />
                                   View File
@@ -553,7 +668,7 @@ function DietPlanPage() {
                                   key={`dl-${f.key}`}
                                   onClick={() => openSignedUrl(f, "download")}
                                   disabled={busyKey === f.key}
-                                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                                  className="flex flex-1 items-center justify-center gap-1.5 rounded-full border bg-background px-3 py-2 text-xs font-medium text-foreground transition-transform hover:bg-muted active:scale-95 disabled:opacity-50"
                                 >
                                   <Download className="h-4 w-4" />
                                   Download File
@@ -565,8 +680,8 @@ function DietPlanPage() {
 
                       {/* Always-available client-side PDF generation */}
                       <button
-                        onClick={() => openPlanAsPdf(plan, clientProfile, affiliateProducts)}
-                        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                        onClick={() => void openPlanAsPdf(plan, clientProfile, affiliateProducts)}
+                        className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-transform hover:bg-primary/90 active:scale-95"
                       >
                         <Download className="h-4 w-4" />
                         Download PDF

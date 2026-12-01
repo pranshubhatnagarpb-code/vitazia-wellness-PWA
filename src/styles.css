@@ -100,6 +100,13 @@
   --sidebar-accent-foreground: oklch(0.30 0.08 150);
   --sidebar-border: oklch(0.92 0.01 240);
   --sidebar-ring: oklch(0.42 0.13 150);
+
+  /* Hero gradient tokens, derived from --primary (forest green) rather than
+     introducing a separate brand colour — see HERO_GRADIENT usage below. */
+  --hero-from: oklch(0.42 0.13 150);
+  --hero-via: oklch(0.36 0.13 150);
+  --hero-to: oklch(0.27 0.09 150);
+  --hero-glow: oklch(0.80 0.09 175);
 }
 
 .dark {
@@ -139,6 +146,11 @@
   --sidebar-accent-foreground: oklch(0.90 0.01 150);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.55 0.13 150);
+
+  --hero-from: oklch(0.55 0.13 150);
+  --hero-via: oklch(0.46 0.13 150);
+  --hero-to: oklch(0.34 0.10 150);
+  --hero-glow: oklch(0.78 0.09 175);
 }
 
 @layer base {
@@ -154,5 +166,22 @@
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
+  }
+}
+
+/* Safe-area padding for fixed/edge elements on notched devices — requires
+   <meta name="viewport" content="... viewport-fit=cover"> to take effect. */
+@utility safe-area-top {
+  padding-top: env(safe-area-inset-top);
+}
+@utility safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Horizontal chip/scroller rows that hide their scrollbar but still scroll. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }

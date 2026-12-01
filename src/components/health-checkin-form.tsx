@@ -15,7 +15,7 @@ function RatingButtons({ value, onChange }: { value: number | null; onChange: (n
           key={n}
           type="button"
           onClick={() => onChange(n)}
-          className={`h-9 w-9 rounded-xl text-sm font-semibold transition-colors ${
+          className={`h-9 w-9 rounded-full text-sm font-semibold transition-colors active:scale-95 ${
             value === n
               ? "bg-primary text-primary-foreground"
               : "bg-muted text-muted-foreground hover:bg-primary/15"
@@ -44,7 +44,7 @@ function SegmentedPicker({
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
-          className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+          className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors active:scale-95 ${
             value === o.value
               ? "bg-primary text-primary-foreground"
               : "bg-muted text-muted-foreground hover:bg-primary/15"
@@ -75,7 +75,7 @@ function MultiChips({
           key={o}
           type="button"
           onClick={() => toggle(o)}
-          className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+          className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors active:scale-95 ${
             value.includes(o)
               ? "bg-primary text-primary-foreground"
               : "bg-muted text-muted-foreground hover:bg-primary/15"
@@ -124,7 +124,7 @@ function NumInput({
         step={step}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value === "" ? null : parseFloat(e.target.value))}
-        className="h-10 w-28 rounded-xl border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+        className="h-10 w-28 rounded-2xl border bg-background px-3 text-sm focus:outline-none focus:ring-4 focus:ring-primary/10"
       />
       {suffix && <span className="text-sm text-muted-foreground">{suffix}</span>}
     </div>
@@ -221,7 +221,7 @@ export function HealthCheckinForm({ clientProfile, onClose, onSaved }: Props) {
               value={form.entry_date}
               max={today}
               onChange={(e) => set("entry_date", e.target.value)}
-              className="h-10 rounded-xl border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+              className="h-10 rounded-2xl border bg-background px-3 text-sm focus:outline-none focus:ring-4 focus:ring-primary/10"
             />
           </FieldRow>
           <FieldRow label="Weight">
@@ -373,7 +373,7 @@ export function HealthCheckinForm({ clientProfile, onClose, onSaved }: Props) {
             placeholder="How are you feeling overall? Any changes since last check-in?"
             value={form.notes ?? ""}
             onChange={(e) => set("notes", e.target.value || null)}
-            className="w-full rounded-xl border bg-background p-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none"
+            className="w-full rounded-2xl border bg-background p-3 text-sm focus:outline-none focus:ring-4 focus:ring-primary/10 resize-none"
           />
         </div>
       ),
@@ -386,19 +386,22 @@ export function HealthCheckinForm({ clientProfile, onClose, onSaved }: Props) {
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-background">
       {/* Header */}
-      <div className="flex items-center justify-between border-b px-4 py-3">
+      <div className="safe-area-top flex items-center justify-between border-b px-4 py-3">
         <div>
-          <p className="text-xs text-muted-foreground">Step {step + 1} of {steps.length}</p>
-          <h2 className="text-base font-semibold text-foreground">{current.title}</h2>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">Step {step + 1} of {steps.length}</p>
+          <h2 className="font-display text-base font-semibold text-foreground">{current.title}</h2>
         </div>
-        <button onClick={onClose} className="rounded-xl p-2 text-muted-foreground hover:bg-muted">
+        <button onClick={onClose} className="rounded-full p-2 text-muted-foreground hover:bg-muted active:scale-95">
           <X className="h-5 w-5" />
         </button>
       </div>
 
       {/* Progress bar */}
-      <div className="h-1 bg-muted">
-        <div className="h-1 bg-primary transition-all" style={{ width: `${((step + 1) / steps.length) * 100}%` }} />
+      <div className="h-1.5 bg-muted">
+        <div
+          className="h-1.5 rounded-r-full bg-gradient-to-r from-primary to-[var(--hero-glow)] transition-all"
+          style={{ width: `${((step + 1) / steps.length) * 100}%` }}
+        />
       </div>
 
       {/* Content */}
@@ -408,16 +411,16 @@ export function HealthCheckinForm({ clientProfile, onClose, onSaved }: Props) {
 
       {/* Footer */}
       {error && (
-        <div className="mx-4 mb-2 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div className="mx-4 mb-2 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </div>
       )}
-      <div className="flex items-center justify-between border-t bg-background px-4 py-3">
+      <div className="safe-area-bottom flex items-center justify-between border-t bg-background px-4 py-3">
         <button
           type="button"
           disabled={step === 0}
           onClick={() => setStep((s) => s - 1)}
-          className="flex items-center gap-1 rounded-xl px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted disabled:opacity-40"
+          className="flex items-center gap-1 rounded-full px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted active:scale-95 disabled:opacity-40"
         >
           <ChevronLeft className="h-4 w-4" /> Back
         </button>
@@ -427,7 +430,7 @@ export function HealthCheckinForm({ clientProfile, onClose, onSaved }: Props) {
             type="button"
             onClick={handleSubmit}
             disabled={saving}
-            className="flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 hover:bg-primary/90 active:scale-95 disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             Submit Check-in
@@ -436,7 +439,7 @@ export function HealthCheckinForm({ clientProfile, onClose, onSaved }: Props) {
           <button
             type="button"
             onClick={() => setStep((s) => s + 1)}
-            className="flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+            className="flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 hover:bg-primary/90 active:scale-95"
           >
             Continue <ChevronRight className="h-4 w-4" />
           </button>

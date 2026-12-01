@@ -75,7 +75,7 @@ export function InstallPrompt() {
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 safe-area-bottom px-4 pb-4">
-      <div className="mx-auto max-w-lg rounded-2xl border bg-card p-4 shadow-xl">
+      <div className="mx-auto max-w-lg rounded-3xl border bg-card p-4 shadow-xl">
         {showIOSInstructions ? (
           <div className="flex items-start gap-3">
             <div className="flex-1 text-sm text-foreground">

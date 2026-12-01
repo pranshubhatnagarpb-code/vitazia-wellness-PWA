@@ -13,7 +13,7 @@ const navItems = [
 export function BottomNav() {
   const location = useLocation();
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-card/95 backdrop-blur-lg safe-area-bottom">
+    <nav className="safe-area-bottom fixed inset-x-0 bottom-0 z-50 border-t border-border/60 bg-card/90 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.15)] backdrop-blur-xl">
       <div className="mx-auto flex max-w-lg items-center justify-around px-2 py-2">
         {navItems.map(({ to, label, icon: Icon }) => {
           const active = location.pathname === to;
@@ -21,14 +21,25 @@ export function BottomNav() {
             <Link
               key={to}
               to={to}
-              className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
-                active
-                  ? "text-primary"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
+              className="flex flex-col items-center gap-1 px-3 py-1 transition-colors active:scale-95"
             >
-              <Icon className={`h-5 w-5 ${active ? "text-primary" : ""}`} />
-              <span>{label}</span>
+              <span
+                className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors ${
+                  active ? "bg-primary/10" : ""
+                }`}
+              >
+                <Icon
+                  className={active ? "h-5 w-5 text-primary" : "h-5 w-5 text-muted-foreground"}
+                  strokeWidth={active ? 2.25 : 1.75}
+                />
+              </span>
+              <span
+                className={`text-[11px] transition-colors ${
+                  active ? "font-semibold text-primary" : "font-medium text-muted-foreground"
+                }`}
+              >
+                {label}
+              </span>
             </Link>
           );
         })}
@@ -38,18 +49,15 @@ export function BottomNav() {
 }
 
 export function AppHeader({ title }: { title: string }) {
-  const { signOut, clientProfile } = useAuth();
-  const firstName = clientProfile?.name?.split(" ")[0] ?? "Client";
+  const { signOut } = useAuth();
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-card/95 backdrop-blur-lg">
+    <header className="safe-area-top sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-xl">
       <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-3">
-        <div>
-          <h1 className="font-display text-lg font-bold text-foreground">{title}</h1>
-        </div>
+        <h1 className="font-display text-lg font-bold text-foreground">{title}</h1>
         <button
           onClick={signOut}
-          className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
           aria-label="Sign out"
         >
           <LogOut className="h-5 w-5" />
@@ -61,11 +69,9 @@ export function AppHeader({ title }: { title: string }) {
 
 export function PageShell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="min-h-screen pb-20">
+    <div className="min-h-screen">
       <AppHeader title={title} />
-      <main className="mx-auto max-w-lg px-4 py-5">
-        {children}
-      </main>
+      <main className="mx-auto max-w-lg px-4 py-5 pb-24">{children}</main>
       <BottomNav />
     </div>
   );
