@@ -1,9 +1,11 @@
-// Friendlier client-facing copy for the raw goal value staff pick in the
-// PMS client form (a fixed set of snake_case options — see `goals` in
-// Vitazia PMS/src/components/clients/ClientFormDialog.tsx). Phrased as a
-// short, personal sentence rather than echoing the admin form's label
-// verbatim (e.g. "weight_loss" / "Weight Loss" -> "Lose weight").
-const GOAL_LABELS: Record<string, string> = {
+// The PMS client form's "goal" field now stores the client's enrolled
+// program name directly (e.g. "Weight loss program", "Diet plan for
+// lactating mother" — see `goals` in
+// Vitazia PMS/src/components/clients/ClientFormDialog.tsx), which is
+// already client-facing text, so it's shown as-is. This map only exists
+// for clients created before that change, whose `goal` may still hold one
+// of the old fixed snake_case categories.
+const LEGACY_GOAL_LABELS: Record<string, string> = {
   weight_loss: "Lose weight",
   weight_gain: "Gain weight",
   maintain: "Maintain weight",
@@ -13,9 +15,9 @@ const GOAL_LABELS: Record<string, string> = {
 
 export function formatGoal(goal: string | null | undefined): string {
   if (!goal) return "Not set yet";
-  if (GOAL_LABELS[goal]) return GOAL_LABELS[goal];
-  // Fallback for any value outside the known set, so a future PMS option
-  // still reads as plain text instead of a raw snake_case string.
+  if (LEGACY_GOAL_LABELS[goal]) return LEGACY_GOAL_LABELS[goal];
+  // Anything else (a program name, or any value with no underscores) is
+  // already human-readable — just tidy up stray underscores defensively.
   const spaced = goal.replace(/_/g, " ").trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }

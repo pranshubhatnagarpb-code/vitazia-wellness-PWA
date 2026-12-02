@@ -75,6 +75,35 @@ function buildMealTimeGridHtml(dayGroups: any[]): string {
     </table>`;
 }
 
+// "Modified Diet Plan" — a simpler, non-day-based format: a flat list of
+// meal time-slots (label + time range + free-text description) followed by
+// a numbered "Points to remember" list, stored in the same ai_plan_data
+// jsonb shape as the regular format (distinguished by planFormat), so it
+// needs its own body renderer rather than the day-group grid above.
+type ModifiedMealSlot = { label: string; time: string; description: string };
+
+function buildModifiedPlanBodyHtml(ai: Record<string, unknown>): string {
+  const slots = (ai.modifiedMealSlots as ModifiedMealSlot[]) ?? [];
+  const points = (ai.modifiedPoints as string[]) ?? [];
+  const esc = (s: string) => (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  return `
+    ${slots.map((slot) => `
+      <div style="margin-bottom:16px;">
+        <h3 style="font-size:12px;margin-bottom:4px;">${esc(slot.label)}${slot.time ? ` (${esc(slot.time)})` : ""}</h3>
+        <p style="font-size:11px;line-height:1.6;white-space:pre-wrap;margin:0;">${esc(slot.description)}</p>
+      </div>
+    `).join("")}
+    ${points.length > 0 ? `
+      <div style="margin-top:22px;">
+        <h3 style="font-size:12px;margin-bottom:8px;">Points to remember :</h3>
+        <ol style="padding-left:18px;font-size:11px;line-height:1.7;margin:0;">
+          ${points.map((p) => `<li>${esc(p)}</li>`).join("")}
+        </ol>
+      </div>` : ""}
+  `;
+}
+
 function calcAge(dateOfBirth: string | null | undefined): number | null {
   if (!dateOfBirth) return null;
   const dob = new Date(dateOfBirth);
@@ -195,7 +224,16 @@ async function openPlanAsPdf(
 
   let body = "";
 
-  if (ai) {
+  if (ai && (ai.planFormat as string) === "modified") {
+    body = `
+      <div class="header">
+        ${logoDataUrl ? `<img src="${logoDataUrl}" alt="Vitazia Wellness Logo"/>` : ""}
+        <h1>Diet Plan for ${clientName}</h1>
+        <p>Personalized plan for ${clientName}</p>
+      </div>
+      ${buildModifiedPlanBodyHtml(ai)}
+    `;
+  } else if (ai) {
     const dayGroups = (ai.dayGroups as any[]) ?? [];
     const affirmations = (ai.affirmations as string[]) ?? [];
     const importantNotes = (ai.importantNotes as string[]) ?? [];

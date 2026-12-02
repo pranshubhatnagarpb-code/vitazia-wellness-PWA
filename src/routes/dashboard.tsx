@@ -6,7 +6,7 @@ import type { Appointment, DietPlan, ClientFeedback, ClientMeasurement } from "@
 import { PageShell } from "@/components/app-shell";
 import { LoadingSpinner } from "@/components/ui-cards";
 import { PageHero, HeroStat, HeroProgressBar, HeroButton, SectionCard } from "@/components/app-ui";
-import { Utensils, Calendar, MessageSquare, Sparkles, ChevronRight, ChevronDown, Quote } from "lucide-react";
+import { Utensils, Calendar, MessageSquare, Sparkles, ChevronRight, ChevronDown, Quote, Target } from "lucide-react";
 import { formatGoal } from "@/lib/format";
 
 export const Route = createFileRoute("/dashboard")({
@@ -147,7 +147,17 @@ function DashboardPage() {
             </div>
           )}
 
-          <div className="mt-3 grid grid-cols-3 gap-2">
+          {/* Program names can run long (e.g. "Disease Management with
+              weight management program"), so this gets its own full-width
+              line rather than squeezing into a stat tile. */}
+          {clientProfile?.goal && (
+            <p className="mt-3 flex items-start gap-1.5 text-xs text-white/85">
+              <Target className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{formatGoal(clientProfile.goal)}</span>
+            </p>
+          )}
+
+          <div className="mt-3 grid grid-cols-2 gap-2">
             <HeroStat
               label="Weight"
               value={
@@ -158,7 +168,6 @@ function DashboardPage() {
                     : "—"
               }
             />
-            <HeroStat label="Goal" value={formatGoal(clientProfile?.goal)} />
             <HeroStat
               label="Next Visit"
               value={
