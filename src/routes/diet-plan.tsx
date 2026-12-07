@@ -329,7 +329,7 @@ async function openPlanAsPdf(
     *{margin:0;padding:0;box-sizing:border-box}
     body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;padding:25px 35px;color:#333;font-size:11px;line-height:1.4}
     .header{text-align:center;margin-bottom:25px;border-bottom:2px solid #5a7a32;padding-bottom:15px}
-    .header img{width:80px;height:auto;margin-bottom:10px}
+    .header img{width:105px;height:auto;margin-bottom:10px}
     .header h1{color:#5a7a32;font-size:20px;margin-bottom:5px}
     .header p{color:#666;font-size:12px}
     .client-details{background:#f0f7ff;border:1px solid #b3d1ff;border-radius:8px;padding:15px;margin-bottom:20px}
