@@ -380,6 +380,7 @@ type PdfItem = {
   status: string | null;
   uploaded_at: string | null;
   source: "diet_plans" | "client_diet_plan_files";
+  diet_plan_id: string | null;
 };
 
 export const Route = createFileRoute("/diet-plan")({
@@ -458,6 +459,7 @@ function DietPlanPage() {
           status: linkedPlan?.status ?? null,
           uploaded_at: f.published_at ?? f.created_at,
           source: "client_diet_plan_files",
+          diet_plan_id: f.diet_plan_id ?? null,
         });
       }
 
@@ -474,6 +476,7 @@ function DietPlanPage() {
           status: p.status,
           uploaded_at: p.published_at ?? p.pdf_uploaded_at ?? p.created_at,
           source: "diet_plans",
+          diet_plan_id: p.id,
         });
       }
 
@@ -678,52 +681,57 @@ function DietPlanPage() {
                       </div>
 
                       {/* Uploaded file — View / Download via signed URL if available */}
-                      {pdfs.filter((f) =>
-                        f.key === `p-${plan.id}` ||
-                        (f.source === "client_diet_plan_files" &&
-                          (f as any).diet_plan_id === plan.id)
-                      ).length > 0 && (
-                        <div className="mt-3 flex gap-2">
-                          {pdfs
-                            .filter((f) =>
-                              f.key === `p-${plan.id}` ||
-                              (f.source === "client_diet_plan_files" &&
-                                (f as any).diet_plan_id === plan.id)
-                            )
-                            .slice(0, 1)
-                            .map((f) => (
-                              <>
-                                <button
-                                  key={`view-${f.key}`}
-                                  onClick={() => openSignedUrl(f, "view")}
-                                  disabled={busyKey === f.key}
-                                  className="flex flex-1 items-center justify-center gap-1.5 rounded-full border bg-background px-3 py-2 text-xs font-medium text-foreground transition-transform hover:bg-muted active:scale-95 disabled:opacity-50"
-                                >
-                                  <Eye className="h-4 w-4" />
-                                  View File
-                                </button>
-                                <button
-                                  key={`dl-${f.key}`}
-                                  onClick={() => openSignedUrl(f, "download")}
-                                  disabled={busyKey === f.key}
-                                  className="flex flex-1 items-center justify-center gap-1.5 rounded-full border bg-background px-3 py-2 text-xs font-medium text-foreground transition-transform hover:bg-muted active:scale-95 disabled:opacity-50"
-                                >
-                                  <Download className="h-4 w-4" />
-                                  Download File
-                                </button>
-                              </>
-                            ))}
-                        </div>
-                      )}
-
-                      {/* Always-available client-side PDF generation */}
-                      <button
-                        onClick={() => void openPlanAsPdf(plan, clientProfile, affiliateProducts)}
-                        className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-transform hover:bg-primary/90 active:scale-95"
-                      >
-                        <Download className="h-4 w-4" />
-                        Download PDF
-                      </button>
+                      {(() => {
+                        const matchingFiles = pdfs.filter((f) => f.diet_plan_id === plan.id);
+                        if (matchingFiles.length > 0) {
+                          // A real uploaded file exists for this plan — show
+                          // it. Deliberately NOT also showing "Download PDF"
+                          // here: that button regenerates a document from
+                          // ai_plan_data/instructions, which plans imported
+                          // via a raw PDF upload have neither of, producing
+                          // an almost-empty "blank diet plan" PDF instead of
+                          // the real uploaded content.
+                          return (
+                            <div className="mt-3 flex gap-2">
+                              {matchingFiles.slice(0, 1).map((f) => (
+                                <>
+                                  <button
+                                    key={`view-${f.key}`}
+                                    onClick={() => openSignedUrl(f, "view")}
+                                    disabled={busyKey === f.key}
+                                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full border bg-background px-3 py-2 text-xs font-medium text-foreground transition-transform hover:bg-muted active:scale-95 disabled:opacity-50"
+                                  >
+                                    <Eye className="h-4 w-4" />
+                                    View File
+                                  </button>
+                                  <button
+                                    key={`dl-${f.key}`}
+                                    onClick={() => openSignedUrl(f, "download")}
+                                    disabled={busyKey === f.key}
+                                    className="flex flex-1 items-center justify-center gap-1.5 rounded-full border bg-background px-3 py-2 text-xs font-medium text-foreground transition-transform hover:bg-muted active:scale-95 disabled:opacity-50"
+                                  >
+                                    <Download className="h-4 w-4" />
+                                    Download File
+                                  </button>
+                                </>
+                              ))}
+                            </div>
+                          );
+                        }
+                        // No real file attached — the only way to get a PDF
+                        // is to regenerate one from the plan's structured
+                        // data (AI-generated / Modified formats both support
+                        // this).
+                        return (
+                          <button
+                            onClick={() => void openPlanAsPdf(plan, clientProfile, affiliateProducts)}
+                            className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-transform hover:bg-primary/90 active:scale-95"
+                          >
+                            <Download className="h-4 w-4" />
+                            Download PDF
+                          </button>
+                        );
+                      })()}
                     </li>
                   );
                 })}
