@@ -8,6 +8,7 @@ import { LoadingSpinner } from "@/components/ui-cards";
 import { PageHero, HeroStat, HeroProgressBar, HeroButton, SectionCard } from "@/components/app-ui";
 import { Utensils, Calendar, MessageSquare, Sparkles, ChevronRight, ChevronDown, Quote, Target } from "lucide-react";
 import { formatGoal } from "@/lib/format";
+import { format } from "date-fns";
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardPage,
@@ -52,7 +53,11 @@ function DashboardPage() {
           .from("appointments")
           .select("*")
           .eq("client_id", clientProfile.id)
-          .gte("appointment_date", new Date().toISOString().split("T")[0])
+          // Local calendar date, not UTC — toISOString() reads a day behind
+          // local time for part of the day in timezones ahead of UTC (e.g.
+          // IST), which could hide today's own appointment. Same fix as
+          // PMS's useDashboardData.ts.
+          .gte("appointment_date", format(new Date(), "yyyy-MM-dd"))
           .order("appointment_date", { ascending: true })
           .limit(1)
           .maybeSingle(),
