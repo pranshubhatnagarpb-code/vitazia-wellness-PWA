@@ -92,9 +92,15 @@ type ModifiedMealSlot = { label: string; time: string; description: string };
 function buildModifiedPlanBodyHtml(ai: Record<string, unknown>): string {
   const slots = (ai.modifiedMealSlots as ModifiedMealSlot[]) ?? [];
   const points = (ai.modifiedPoints as string[]) ?? [];
+  const notes = ((ai.modifiedNotes as string) ?? "").trim();
   const esc = (s: string) => (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   return `
+    ${notes ? `
+      <div style="margin-bottom:22px;">
+        <h3 style="font-size:12px;margin-bottom:6px;">Diet Notes</h3>
+        <p style="font-size:11px;line-height:1.6;white-space:pre-wrap;margin:0;">${esc(notes)}</p>
+      </div>` : ""}
     ${slots.map((slot) => `
       <div style="margin-bottom:16px;">
         <h3 style="font-size:12px;margin-bottom:4px;">${esc(slot.label)}${slot.time ? ` (${esc(slot.time)})` : ""}</h3>

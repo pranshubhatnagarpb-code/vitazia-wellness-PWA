@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/use-auth";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
-import type { ClientMeasurement, ProgressEntry } from "@/lib/types";
+import type { BcaMeasurement, ClientMeasurement, ProgressEntry } from "@/lib/types";
 import { PageShell } from "@/components/app-shell";
 import { EmptyState, LoadingSpinner } from "@/components/ui-cards";
 import { PageHero, HeroStat, HeroButton, SectionCard, MicroLabel } from "@/components/app-ui";
@@ -59,6 +59,52 @@ const METRIC_UNIT: Record<MetricKey, string> = {
   thigh: "cm",
   arm: "cm",
   neck: "cm",
+};
+
+// BCA (Body Composition Analysis) — staff-entered machine readings, separate
+// from the tape-measurement metrics above. Same 8-parameter set shown in the
+// PMS's own BCA tables/entry form.
+type BcaKey =
+  | "weight"
+  | "resting_metabolism"
+  | "bmi"
+  | "body_fat_percent"
+  | "body_fat_kg"
+  | "subcutaneous_fat_percent"
+  | "subcutaneous_fat_kg"
+  | "muscle_mass";
+
+const BCA_METRICS: BcaKey[] = [
+  "weight",
+  "resting_metabolism",
+  "bmi",
+  "body_fat_percent",
+  "body_fat_kg",
+  "subcutaneous_fat_percent",
+  "subcutaneous_fat_kg",
+  "muscle_mass",
+];
+
+const BCA_LABEL: Record<BcaKey, string> = {
+  weight: "Weight",
+  resting_metabolism: "BMR",
+  bmi: "BMI",
+  body_fat_percent: "Body Fat %",
+  body_fat_kg: "Body Fat (kg)",
+  subcutaneous_fat_percent: "Subcutaneous Fat %",
+  subcutaneous_fat_kg: "Subcutaneous Fat (kg)",
+  muscle_mass: "Muscle Mass",
+};
+
+const BCA_UNIT: Record<BcaKey, string> = {
+  weight: "kg",
+  resting_metabolism: "",
+  bmi: "",
+  body_fat_percent: "%",
+  body_fat_kg: "kg",
+  subcutaneous_fat_percent: "%",
+  subcutaneous_fat_kg: "kg",
+  muscle_mass: "",
 };
 
 const SUMMARY_METRICS: MetricKey[] = ["weight", "bmi", "waist", "hip", "body_fat_percentage"];
@@ -221,6 +267,7 @@ function ProgressPage() {
   const { clientProfile, isAuthenticated, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [measurements, setMeasurements] = useState<ClientMeasurement[]>([]);
+  const [bcaMeasurements, setBcaMeasurements] = useState<BcaMeasurement[]>([]);
   const [progressEntries, setProgressEntries] = useState<ProgressEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -235,9 +282,14 @@ function ProgressPage() {
 
   const loadMeasurements = useCallback(async () => {
     if (!clientProfile) return;
-    const [measRes, entriesRes] = await Promise.all([
+    const [measRes, bcaRes, entriesRes] = await Promise.all([
       supabase
         .from("client_measurements")
+        .select("*")
+        .eq("client_id", clientProfile.id)
+        .order("measurement_date", { ascending: true }),
+      supabase
+        .from("body_measurements" as any)
         .select("*")
         .eq("client_id", clientProfile.id)
         .order("measurement_date", { ascending: true }),
@@ -248,6 +300,7 @@ function ProgressPage() {
         .order("entry_date", { ascending: false }),
     ]);
     setMeasurements((measRes.data ?? []) as ClientMeasurement[]);
+    setBcaMeasurements((bcaRes.data ?? []) as unknown as BcaMeasurement[]);
     setProgressEntries((entriesRes.data ?? []) as ProgressEntry[]);
     setLoading(false);
   }, [clientProfile]);
@@ -271,17 +324,41 @@ function ProgressPage() {
   const summaryAvailable = SUMMARY_METRICS.filter(hasData);
   const chartsAvailable = CHART_METRICS.filter(hasData);
 
+  // Latest BCA reading (last in asc order) — entered by staff via the PMS,
+  // read-only here.
+  const latestBca = bcaMeasurements.length > 0 ? bcaMeasurements[bcaMeasurements.length - 1] : null;
+  const previousBca = bcaMeasurements.length > 1 ? bcaMeasurements[bcaMeasurements.length - 2] : null;
+  const bcaAvailable = latestBca
+    ? BCA_METRICS.filter((k) => latestBca[k] !== null && latestBca[k] !== undefined)
+    : [];
+
+  // Hero Weight/Change/BMI: a client who's only ever been measured via the
+  // PMS's BCA machine (never filled the "Add measurement" form themselves)
+  // has data in bcaMeasurements but nothing in measurements — previously the
+  // hero only ever read from the latter, so it silently showed "—" even
+  // though real data existed. Pick whichever source's latest entry is more
+  // recent, and compute the change from that same source's own previous
+  // entry so the two numbers stay consistent with each other.
+  const latestDate = latest ? new Date(latest.measurement_date).getTime() : -Infinity;
+  const latestBcaDate = latestBca ? new Date(latestBca.measurement_date).getTime() : -Infinity;
+  const useBcaForHero = latestBcaDate > latestDate;
+  const heroWeight = useBcaForHero ? latestBca?.weight ?? null : latest?.weight ?? null;
+  const heroBmi = useBcaForHero ? latestBca?.bmi ?? null : latest?.bmi ?? null;
+  const heroWeightChange = useBcaForHero
+    ? (latestBca?.weight != null && previousBca?.weight != null ? latestBca.weight - previousBca.weight : null)
+    : weightChange;
+
   return (
     <PageShell title="My Progress">
       <div className="space-y-5">
         <PageHero eyebrow="Progress" title="Your health journey" subtitle="Track measurements and check-ins over time">
           <div className="grid grid-cols-3 gap-2">
-            <HeroStat label="Weight" value={latest?.weight ? `${latest.weight} kg` : "—"} />
+            <HeroStat label="Weight" value={heroWeight != null ? `${heroWeight} kg` : "—"} />
             <HeroStat
               label="Change"
-              value={weightChange != null ? `${weightChange > 0 ? "+" : ""}${weightChange.toFixed(1)} kg` : "—"}
+              value={heroWeightChange != null ? `${heroWeightChange > 0 ? "+" : ""}${heroWeightChange.toFixed(1)} kg` : "—"}
             />
-            <HeroStat label="BMI" value={latest?.bmi ?? "—"} />
+            <HeroStat label="BMI" value={heroBmi ?? "—"} />
           </div>
           <div className="mt-3 flex gap-2">
             {clientProfile && (
@@ -522,6 +599,87 @@ function ProgressPage() {
                 })}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* BCA (Body Composition Analysis) — staff-entered machine readings */}
+        {latestBca && bcaAvailable.length > 0 && (
+          <div>
+            <div className="mb-2 flex items-baseline justify-between">
+              <h3 className="font-display text-sm font-semibold text-foreground">
+                Body Composition Analysis (BCA)
+              </h3>
+              <span className="text-xs text-muted-foreground">
+                {new Date(latestBca.measurement_date).toLocaleDateString("en-IN", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {bcaAvailable.map((k) => {
+                const val = latestBca[k];
+                return (
+                  <div key={k} className="rounded-2xl border bg-card p-4">
+                    <div className="mb-2 flex items-center gap-2 text-muted-foreground">
+                      <Activity className="h-4 w-4" />
+                      <MicroLabel>{BCA_LABEL[k]}</MicroLabel>
+                    </div>
+                    <p className="font-display text-2xl font-bold text-foreground">
+                      {val ?? "—"}
+                      {val !== null && BCA_UNIT[k] && (
+                        <span className="ml-1 text-sm font-medium text-muted-foreground">
+                          {BCA_UNIT[k]}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            {bcaMeasurements.length > 1 && (
+              <div className="mt-4">
+                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  BCA History
+                </h4>
+                <div className="space-y-2">
+                  {[...bcaMeasurements].reverse().map((m) => {
+                    const visible = BCA_METRICS.filter((k) => m[k] !== null && m[k] !== undefined);
+                    if (visible.length === 0) return null;
+                    return (
+                      <div key={m.id} className="rounded-2xl border bg-card p-4">
+                        <p className="mb-2 text-sm font-semibold text-foreground">
+                          {new Date(m.measurement_date).toLocaleDateString("en-IN", {
+                            day: "numeric",
+                            month: "long",
+                            year: "numeric",
+                          })}
+                        </p>
+                        <div className="grid grid-cols-3 gap-x-3 gap-y-2">
+                          {visible.map((k) => (
+                            <div key={k}>
+                              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                                {BCA_LABEL[k]}
+                              </p>
+                              <p className="text-sm font-semibold text-foreground">
+                                {m[k]}
+                                {BCA_UNIT[k] && (
+                                  <span className="ml-0.5 text-xs font-normal text-muted-foreground">
+                                    {BCA_UNIT[k]}
+                                  </span>
+                                )}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

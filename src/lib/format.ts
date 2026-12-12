@@ -21,3 +21,11 @@ export function formatGoal(goal: string | null | undefined): string {
   const spaced = goal.replace(/_/g, " ").trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
+
+export function formatDietPreference(pref: string | null | undefined): string {
+  if (!pref) return "Not set";
+  return pref
+    .split("-")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join("-");
+}

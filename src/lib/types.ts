@@ -9,9 +9,14 @@ export interface Client {
   date_of_birth: string | null;
   address: string | null;
   goal: string | null;
+  diet_preference: string | null;
   is_active: boolean;
   health_conditions: string | null;
   notes: string | null;
+  service_start_date: string | null;
+  service_duration_months: number | null;
+  service_end_date: string | null;
+  service_paused_days: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -66,6 +71,24 @@ export interface ClientMeasurement {
   notes?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+// Staff-entered BCA (Body Composition Analysis) readings from an InBody-style
+// machine — a separate table/flow from ClientMeasurement above (which the
+// client enters themselves via the Add Measurement form). Read-only here;
+// the client never writes to body_measurements.
+export interface BcaMeasurement {
+  id: string;
+  client_id: string;
+  measurement_date: string;
+  weight: number | null;
+  bmi: number | null;
+  body_fat_percent: number | null;
+  body_fat_kg: number | null;
+  subcutaneous_fat_percent: number | null;
+  subcutaneous_fat_kg: number | null;
+  muscle_mass: number | null;
+  resting_metabolism: number | null;
 }
 
 export interface ClientFeedback {

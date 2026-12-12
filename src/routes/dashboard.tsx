@@ -6,8 +6,8 @@ import type { Appointment, DietPlan, ClientFeedback, ClientMeasurement } from "@
 import { PageShell } from "@/components/app-shell";
 import { LoadingSpinner } from "@/components/ui-cards";
 import { PageHero, HeroStat, HeroProgressBar, HeroButton, SectionCard } from "@/components/app-ui";
-import { Utensils, Calendar, MessageSquare, Sparkles, ChevronRight, ChevronDown, Quote, Target } from "lucide-react";
-import { formatGoal } from "@/lib/format";
+import { Utensils, Calendar, MessageSquare, Sparkles, ChevronRight, ChevronDown, Quote, Target, ClipboardList } from "lucide-react";
+import { formatGoal, formatDietPreference } from "@/lib/format";
 import { format } from "date-fns";
 
 export const Route = createFileRoute("/dashboard")({
@@ -199,6 +199,49 @@ function DashboardPage() {
           <LoadingSpinner />
         ) : (
           <>
+            {clientProfile && (clientProfile.goal || clientProfile.diet_preference || clientProfile.service_start_date) && (
+              <SectionCard icon={<ClipboardList className="h-4.5 w-4.5" />} iconTint="primary" title="My Program">
+                <div className="grid grid-cols-2 gap-3">
+                  {clientProfile.goal && (
+                    <div className="col-span-2">
+                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Program</p>
+                      <p className="text-sm font-medium text-foreground">{formatGoal(clientProfile.goal)}</p>
+                    </div>
+                  )}
+                  {clientProfile.diet_preference && (
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Diet Preference</p>
+                      <p className="text-sm font-medium text-foreground">{formatDietPreference(clientProfile.diet_preference)}</p>
+                    </div>
+                  )}
+                  {clientProfile.service_start_date && (
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Start Date</p>
+                      <p className="text-sm font-medium text-foreground">
+                        {new Date(clientProfile.service_start_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                      </p>
+                    </div>
+                  )}
+                  {clientProfile.service_duration_months != null && (
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Duration</p>
+                      <p className="text-sm font-medium text-foreground">
+                        {clientProfile.service_duration_months} month{clientProfile.service_duration_months === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                  )}
+                  {clientProfile.service_end_date && (
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Valid Till</p>
+                      <p className="text-sm font-medium text-foreground">
+                        {new Date(clientProfile.service_end_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </SectionCard>
+            )}
+
             {importantNotes.length > 0 && (
               <SectionCard icon={<Sparkles className="h-4.5 w-4.5" />} iconTint="amber" title="Important Notes">
                 <ul className="space-y-2.5">
